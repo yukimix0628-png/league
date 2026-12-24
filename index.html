@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>道場対抗 得点予測</title>
+<style>
+:root{color-scheme:light}body{margin:0}img{max-width:100%}[hidden]{display:none!important}
+/* layout: 上から 現在得点 → 条件 → 順位入力(5列) → 結果、下部に合計バー固定 */
+:root{--bg:#f3f5f4;--card:#fff;--fg:#17211f;--mute:#5d6b68;--line:#d6dedc;--accent:#0f6e64;--on:#fff;--mine:#e0f0ec;--warn:#a35200}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101716;--card:#19221f;--fg:#e6eeec;--mute:#93a5a1;--line:#2e3b38;--accent:#4fc2b1;--on:#06201c;--mine:#1c3833;--warn:#f0a45c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#101716;--card:#19221f;--fg:#e6eeec;--mute:#93a5a1;--line:#2e3b38;--accent:#4fc2b1;--on:#06201c;--mine:#1c3833;--warn:#f0a45c;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,"Hiragino Sans","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:720px;margin:0 auto;padding-block:16px 190px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:22px;margin:0 0 12px}h2{font-size:16px;margin:24px 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+input,select,button{font:inherit;font-size:16px;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:8px;min-width:0}
+button{cursor:pointer}:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.file{display:block;width:100%;margin-bottom:8px}
+.dojo{display:grid;grid-template-columns:auto 2.6em minmax(0,1fr) 7em;gap:8px;align-items:center;margin-top:6px}
+.dojo input[type=number]{text-align:right}
+#thumbs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}#thumbs img{width:56px;height:80px;object-fit:cover;border:1px solid var(--line);border-radius:6px}
+.mute{color:var(--mute);font-size:12px;margin:6px 0}
+.league{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--accent);color:var(--on);border-radius:10px;padding:12px;font-weight:700}
+.league select{flex:1;min-width:11em;font-size:20px;font-weight:700}
+.rk{font-weight:700;white-space:nowrap}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.day{font-weight:700;margin:16px 0 6px}
+.ev{margin-bottom:8px}.ev label.head{display:flex;gap:8px;align-items:center;font-weight:600}
+.ev.off .five{display:none}.ev.off{opacity:.65}
+.five{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:6px;text-align:center}
+.five select{width:100%;padding:8px 2px}
+.five .n{font-size:11px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.five .p{font-size:12px}
+.dup select{border-color:var(--warn)}.warn{color:var(--warn);font-size:12px;margin-top:4px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:nth-child(2),td:nth-child(2){text-align:left;white-space:normal;overflow-wrap:anywhere}
+tr.me{background:var(--mine)}
+.scroll{overflow-x:auto}
+#bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:2px solid var(--accent);padding:6px max(16px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+#bar .five{max-width:688px;margin:0 auto}#bar b{display:block;font-size:15px}
+#bar .me{background:var(--mine);border-radius:6px}
+
+/* 見やすさ調整 */
+:root{--c0:#1668c4;--c1:#c2410c;--c2:#7c3aed;--c3:#0f7a3a;--c4:#be185d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--c0:#6cb2ff;--c1:#ff9a62;--c2:#b79bff;--c3:#5fd38a;--c4:#ff86b7}}
+:root[data-theme="dark"]{--c0:#6cb2ff;--c1:#ff9a62;--c2:#b79bff;--c3:#5fd38a;--c4:#ff86b7}
+body{font-size:16px;line-height:1.5}
+h1{font-size:24px}h2{font-size:19px;margin:28px 0 10px}
+.mute{font-size:13px}
+.d0{--c:var(--c0)}.d1{--c:var(--c1)}.d2{--c:var(--c2)}.d3{--c:var(--c3)}.d4{--c:var(--c4)}
+.dojo{border-left:6px solid var(--c);padding-left:8px}
+.dojo input[type=number]{font-weight:700;font-size:18px}
+.rk{color:var(--c)}
+.day{display:flex;justify-content:space-between;align-items:center;font-size:17px;margin:22px 0 8px;padding:6px 12px;border-radius:8px;background:var(--fg);color:var(--bg)}
+.ev{padding:12px 8px}.ev label.head{font-size:17px;padding:0 4px}
+.ev label.head input{width:22px;height:22px;accent-color:var(--accent)}
+.ev.off{padding:8px;opacity:.6}
+.five{gap:4px;margin-top:8px}
+.five>div{border-top:4px solid var(--c);border-radius:6px;padding:4px 1px}
+.five>div.me{background:var(--mine)}
+.five .n{font-size:12px;font-weight:700;color:var(--c);line-height:1.3;min-height:2.6em;white-space:normal;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.five select{font-size:16px;font-weight:700;min-height:44px;padding:6px 0;text-align:center}
+.five .p{font-size:15px;font-weight:700;margin-top:3px}
+.five .p.zero{color:var(--mute);font-weight:400}
+.res{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;gap:2px 10px;align-items:center;background:var(--card);border:1px solid var(--line);border-left:8px solid var(--c);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.res.me{background:var(--mine);border-color:var(--accent);border-left-color:var(--c)}
+.res .pos{grid-row:span 2;font-size:22px;font-weight:800}
+.res .name{font-weight:700;overflow-wrap:anywhere}
+.res .total{font-size:26px;font-weight:800;text-align:right;line-height:1.2}
+.res .sub{font-size:13px;color:var(--mute)}
+.res .gap{font-size:14px;font-weight:700;text-align:right}
+#bar .five>div{border-top-width:4px}#bar .five{margin-top:0}
+#bar .n{min-height:0;-webkit-line-clamp:1;font-size:11px}
+#bar b{font-size:18px;line-height:1.3}
+#bar .pl{font-size:12px}
+
+/* スマホ幅 */
+.five select{appearance:none;-webkit-appearance:none;text-align-last:center;padding:6px 0}
+#bar{padding-left:max(6px,env(safe-area-inset-left,0px));padding-right:max(6px,env(safe-area-inset-right,0px))}
+#bar .five{gap:2px}#bar .five>div{padding:4px 0;min-width:0}
+#bar b{font-size:clamp(12px,3.9vw,18px);letter-spacing:-.02em;white-space:nowrap}
+@media (max-width:480px){
+  .dojo{grid-template-columns:auto 2.6em minmax(0,1fr);row-gap:4px;margin-top:12px}
+  .dojo input[type=number]{grid-column:3}
+}
+</style>
+</head>
+<body>
+<main>
+<h1>道場対抗 得点予測</h1>
+<label class="league" for="league">今週のリーグ<select id="league"><option value="0">神庭（天組）</option><option value="1">仙宮（地組）</option></select></label>
+
+<h2>1. 現在の得点</h2>
+<div class="card">
+  <div id="scanBox" hidden>
+    <label class="mute" for="shot">道場順位の1〜5位が写ったスクショを選んでください。複数枚は、まとめて選んでも1枚ずつ追加してもOKです</label>
+    <input class="file" type="file" id="shot" accept="image/*" multiple>
+    <div id="thumbs"></div>
+    <button type="button" id="clearShots" hidden>スクショを全部外す</button>
+    <details><summary class="mute">OCRが読んだ文字を見る</summary><pre id="raw" style="white-space:pre-wrap;font-size:12px"></pre></details>
+  </div>
+  <div class="mute" id="status" role="status">スクショ読み取りが使えない場合は手入力してください。</div>
+  <div id="dojos"></div>
+  <div class="mute">左の丸で自分の道場を選びます。読み取り結果は必ず確認してください。</div>
+</div>
+
+<h2>2. 今週の条件</h2>
+<div class="card">
+  <div class="row" style="margin-top:0"><label for="start">加算を始める曜日</label><select id="start"></select></div>
+  <div class="mute">スクショの得点に反映済みのイベントは、下でチェックを外してください。</div>
+</div>
+
+<h2>3. 予想順位を選ぶ</h2>
+<div id="events"></div>
+
+<h2>4. 予測結果と点差</h2>
+<div id="result"></div>
+<div class="row"><button id="reset">得点と順位をリセット</button></div>
+</main>
+<div id="bar"><div class="five" id="totals"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+const DAYS=['月','火','水','木','金','土','日'];
+const same=a=>[a,a];
+const WORLD=same([165,125,100,85,65,50,35,20]);
+const TAIKO=[[850,650,500,420,350,250,200,100],[660,500,400,330,265,200,150,100]];
+const BIG=[1100,825,660,550,440,330,220,110];
+const SMALL=[990,550,385,275,165,140,110,100];
+const EV=[];
+function add(d,name,pts){EV.push({id:d+name,d,name,pts})}
+DAYS.forEach((_,d)=>{
+  add(d,'世界首領',WORLD);
+  if(d===1){add(d,'太古',TAIKO);add(d,'次元侵入',same(BIG))}
+  if(d===2){add(d,'魔王',[BIG,SMALL]);add(d,'式神降妖',[BIG,SMALL])}
+  if(d===3){add(d,'太古',TAIKO);add(d,'域外',[BIG,SMALL])}
+  if(d===5)add(d,'囚魔殿',same([850,650,500,420,350,250,200,100]));
+  if(d===6){add(d,'星空',same([4250,3500,3000,2750,2500,2250,2000,1750,1500,1500,1500,1500,1250,1250,1250,1250]));add(d,'国取',[[1650,1240,990,825],[660,495,330,165]])}
+});
+const KEY='dojo-score-v1';
+const today=(new Date().getDay()+6)%7;
+let shots=[];
+function drawShots(){
+  [...$('thumbs').children].forEach(i=>URL.revokeObjectURL(i.src));
+  $('thumbs').replaceChildren(...shots.map((f,i)=>el('img',{src:URL.createObjectURL(f),alt:'追加したスクショ'+(i+1)})));
+  $('clearShots').hidden=!shots.length;
+}
+const fresh=()=>({names:['','','','',''],scores:['','','','',''],me:0,league:0,start:today,on:{},ranks:{}});
+let S=fresh();
+try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.names)S=Object.assign(S,v)}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n};
+const nm=i=>S.names[i]||'道場'+(i+1);
+const isOn=e=>S.on[e.id]??(e.d>=S.start);
+const point=(e,i)=>{const r=(S.ranks[e.id]||[])[i];return r?e.pts[S.league][r-1]||0:0};
+
+function drawDojos(){
+  $('dojos').replaceChildren(...S.names.map((n,i)=>{
+    const me=el('input',{type:'radio',name:'me',checked:S.me===i,ariaLabel:'自分の道場'});
+    me.onchange=()=>{S.me=i;drawEvents();update()};
+    const name=el('input',{id:'n'+i,value:n,placeholder:'道場'+(i+1)+'の名前',ariaLabel:'道場名'});
+    name.oninput=()=>{S.names[i]=name.value;document.querySelectorAll('.n'+i).forEach(x=>x.textContent=nm(i));update()};
+    const sc=el('input',{id:'s'+i,type:'number',inputMode:'numeric',min:0,value:S.scores[i],placeholder:'得点',ariaLabel:'現在得点'});
+    sc.oninput=()=>{S.scores[i]=sc.value;update()};
+    return el('div',{className:'dojo d'+i},me,el('span',{className:'rk',id:'r'+i}),name,sc);
+  }));
+}
+function drawEvents(){
+  const out=[];let last=-1;
+  for(const e of EV){
+    if(e.d!==last){out.push(el('div',{className:'day'},el('span',{textContent:DAYS[e.d]+'曜日'}),el('span',{id:'day'+e.d})));last=e.d}
+    const cb=el('input',{type:'checkbox',checked:isOn(e)});
+    const box=el('div',{className:'card ev'+(isOn(e)?'':' off')},el('label',{className:'head'},cb,e.name));
+    cb.onchange=()=>{S.on[e.id]=cb.checked;box.classList.toggle('off',!cb.checked);update()};
+    const warn=el('div',{className:'warn',textContent:'同じ順位が重複しています',hidden:true});
+    const cols=S.names.map((_,i)=>{
+      const sel=el('select',{id:e.id+i});
+      sel.append(el('option',{value:0,textContent:'—'}),...e.pts[S.league].map((_,r)=>el('option',{value:r+1,textContent:(r+1)+'位'})));
+      sel.value=(S.ranks[e.id]||[])[i]||0;
+      const p=el('div',{className:'p'});
+      sel.onchange=()=>{(S.ranks[e.id]??=[0,0,0,0,0])[i]=+sel.value;paint();update()};
+      return {sel,p,wrap:el('div',{className:'d'+i+(S.me===i?' me':'')},el('div',{className:'n n'+i,textContent:nm(i)}),sel,p)};
+    });
+    function paint(){
+      const used=cols.map(c=>+c.sel.value);let dup=false;
+      cols.forEach((c,i)=>{c.p.textContent='+'+point(e,i).toLocaleString('ja-JP');c.p.classList.toggle('zero',!point(e,i));const d=used[i]>0&&used.indexOf(used[i])!==used.lastIndexOf(used[i]);c.wrap.classList.toggle('dup',d);dup=dup||d});
+      warn.hidden=!dup;
+    }
+    paint();
+    box.append(el('div',{className:'five'},...cols.map(c=>c.wrap)),warn);
+    out.push(box);
+  }
+  $('events').replaceChildren(...out);
+}
+function update(){
+  const rows=[0,1,2,3,4].map(i=>{const cur=Number(S.scores[i])||0;const plus=EV.filter(isOn).reduce((a,e)=>a+point(e,i),0);return{i,cur,plus,total:cur+plus}});
+  const mine=rows[S.me].total;
+  const sorted=[...rows].sort((a,b)=>b.total-a.total);
+  const rank=r=>1+rows.filter(x=>x.total>r.total).length;
+  const f=n=>n.toLocaleString('ja-JP');
+  $('result').replaceChildren(...sorted.map(r=>{
+    const d=r.total-mine;
+    const gap=r.i===S.me?'自分の道場':d>0?'自分より '+f(d)+' 上':d<0?'自分より '+f(-d)+' 下':'自分と同点';
+    const div=(c,t)=>el('div',{className:c,textContent:t});
+    return el('div',{className:'res d'+r.i+(r.i===S.me?' me':'')},div('pos',rank(r)+'位'),div('name',nm(r.i)),div('total',f(r.total)),div('sub','現在 '+f(r.cur)+' ＋ '+f(r.plus)),div('gap',gap));
+  }));
+  $('totals').replaceChildren(...rows.map(r=>el('div',{className:'d'+r.i+(r.i===S.me?' me':'')},el('div',{className:'n',textContent:nm(r.i)}),el('b',{textContent:f(r.total)}),el('div',{className:'pl',textContent:rank(r)+'位'}))));
+  DAYS.forEach((_,d)=>{const n=$('day'+d);if(n)n.textContent='自分 +'+f(EV.filter(e=>e.d===d&&isOn(e)).reduce((a,e)=>a+point(e,S.me),0))});
+  rows.forEach(r=>{$('r'+r.i).textContent=(S.scores[r.i]===''?r.i+1:1+rows.filter(x=>S.scores[x.i]!==''&&x.cur>r.cur).length)+'位'});
+  save();
+}
+function league(l){S.league=l;$('league').value=l;drawEvents();update()}
+$('league').onchange=()=>league(+$('league').value);
+$('start').append(...DAYS.map((d,i)=>el('option',{value:i,textContent:d+'曜日から'})));
+$('start').value=S.start;
+$('start').onchange=()=>{S.start=+$('start').value;S.on={};drawEvents();update()};
+let armed=0;
+$('reset').onclick=()=>{
+  if(!armed){$('reset').textContent='もう一度押すとリセット';armed=setTimeout(()=>{armed=0;$('reset').textContent='得点と順位をリセット'},4000);return}
+  shots=[];drawShots();
+  clearTimeout(armed);armed=0;$('reset').textContent='得点と順位をリセット';
+  const f=fresh();S.scores=f.scores;S.ranks={};S.on={};S.start=f.start;$('start').value=S.start;drawDojos();drawEvents();update();
+};
+drawDojos();league(S.league);
+
+// ---- スクショOCR（Tesseract.js・画像は端末内で処理） ----
+function parseLines(text){
+  const out=[];let pending='';
+  for(const raw of text.split('\n')){
+    let t=raw.normalize('NFKC').replace(/(?<=[^\x00-\x7F]) +(?=[^\x00-\x7F])/g,'').replace(/(\d) *([,.]) *(?=\d{3})/g,'$1$2').trim();
+    if(!t)continue;
+    t=t.replace(/^(第?\s*[1-5]\s*位|[1-5]\s*[.)、:]|[1-5]\s+)/,'').trim();
+    const nums=t.match(/\d{1,3}(?:[,.]\d{3})+|\d{2,}/g)||[];
+    const num=nums.length?nums[nums.length-1]:null;
+    let name=num?t.slice(0,t.lastIndexOf(num))+t.slice(t.lastIndexOf(num)+num.length):t;
+    name=name.replace(/(道場順位|順位|道場名|獲得|得点|ポイント|スコア|pt|点)\s*[:：]?/gi,'').replace(/^[\s\W_]*?(?=[\p{L}\p{N}])/u,'').replace(/[\s|:：\-_=~・.,]+$/,'').trim();
+    const ok=name.length>=2&&/[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}A-Za-z]{2}/u.test(name);
+    const score=num?Number(num.replace(/[,.]/g,'')):null;
+    if(score!==null&&(ok||pending)){out.push({name:ok?name:pending,score});pending=''}
+    else if(ok)pending=name;
+  }
+  return out;
+}
+// 入力済みの道場名と似ていれば、その表記に合わせる
+function similar(a,b){
+  const m=Array.from({length:a.length+1},(_,i)=>[i]);
+  for(let j=1;j<=b.length;j++)m[0][j]=j;
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return 1-m[a.length][b.length]/Math.max(a.length,b.length,1);
+}
+async function prepare(file){
+  const img=await createImageBitmap(file);
+  const k=Math.min(3,Math.max(1,1600/img.width));
+  const c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;
+  const x=c.getContext('2d');x.drawImage(img,0,0,c.width,c.height);
+  const d=x.getImageData(0,0,c.width,c.height),p=d.data;
+  let sum=0;for(let i=0;i<p.length;i+=4){const g=p[i]*.299+p[i+1]*.587+p[i+2]*.114;p[i]=p[i+1]=p[i+2]=g;sum+=g}
+  if(sum/(p.length/4)<128)for(let i=0;i<p.length;i+=4)p[i]=p[i+1]=p[i+2]=255-p[i]; // 暗い背景は反転
+  x.putImageData(d,0,0);return c;
+}
+(()=>{
+  $('scanBox').hidden=false;$('status').textContent='';
+  const texts=new Map();let worker;
+  const key=f=>f.name+':'+f.size+':'+f.lastModified;
+  $('clearShots').onclick=()=>{shots=[];texts.clear();drawShots();$('raw').textContent='';$('status').textContent='スクショを外しました。入力済みの名前と得点はそのままです。'};
+  $('shot').onchange=async()=>{
+    const added=[...$('shot').files];
+    if(!added.length)return;
+    shots=[...shots,...added.filter(f=>!shots.some(x=>key(x)===key(f)))];drawShots();
+    const lock=v=>$('shot').disabled=$('clearShots').disabled=$('reset').disabled=v;lock(true);
+    try{
+      if(!window.Tesseract)throw new Error('load');
+      $('status').textContent='OCRを準備中…（初回は時間がかかります）';
+      worker??=await Tesseract.createWorker('jpn+eng');
+      for(const [i,f] of shots.entries()){
+        if(texts.has(key(f)))continue;
+        $('status').textContent=(i+1)+'/'+shots.length+'枚目を読み取り中…';
+        texts.set(key(f),(await worker.recognize(await prepare(f))).data.text);
+      }
+      const all=shots.map(f=>texts.get(key(f)));
+      $('raw').textContent=all.join('\n---\n');
+      const known=S.names.filter(Boolean),found=new Map();
+      for(const d of all.flatMap(parseLines)){
+        const hit=known.map(n=>[similar(n,d.name),n]).sort((a,b)=>b[0]-a[0])[0];
+        if(hit&&hit[0]>=.6)d.name=hit[1];
+        found.set(d.name,d.score);
+      }
+      const list=[...found].sort((a,b)=>b[1]-a[1]).slice(0,5);
+      if(!list.length){$('status').textContent='道場名と得点を読み取れませんでした。順位表を大きく切り抜いて試すか、手入力してください。';return}
+      const mine=S.names[S.me];
+      const from=[0,1,2,3,4].map(i=>list[i]?S.names.indexOf(list[i][0]):-1);
+      for(const id in S.ranks)S.ranks[id]=from.map(k=>k>=0?S.ranks[id][k]||0:0);
+      for(let i=0;i<5;i++){S.names[i]=list[i]?.[0]??'';S.scores[i]=list[i]?String(list[i][1]):''}
+      S.me=Math.max(0,mine?S.names.indexOf(mine):0);
+      drawDojos();drawEvents();update();
+      $('status').textContent=list.length+'件を読み取りました。誤読があるので、名前と得点を必ず確認して直してください。';
+    }catch(e){
+      $('status').textContent='OCRを実行できませんでした。通信状態を確認して選び直すか、手入力してください。';
+    }finally{lock(false);$('shot').value=''}
+  };
+})();
+</script>
+</body>
+</html>
